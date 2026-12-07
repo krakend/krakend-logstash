@@ -265,3 +265,29 @@ func TestLogger_levelCheckedBeforeFormatting(t *testing.T) {
 		}
 	}
 }
+
+func TestLogger_levelFollowsGologging(t *testing.T) {
+	buff := new(bytes.Buffer)
+	cfg := func(level string) config.ExtraConfig {
+		return config.ExtraConfig{
+			gologging.Namespace: map[string]interface{}{"level": level},
+			Namespace:           nil,
+		}
+	}
+	logger, err := NewLogger(cfg(LEVEL_ERROR), buff)
+	if err != nil {
+		t.Errorf("unexpected error: %s", err.Error())
+		return
+	}
+	// re-creating gologging changes the level of the go-logging backend it shares
+	if _, err := gologging.NewLogger(cfg(LEVEL_DEBUG), buff); err != nil {
+		t.Errorf("unexpected error: %s", err.Error())
+		return
+	}
+
+	logger.Info("mayday")
+
+	if have := strings.Count(buff.String(), "\n"); have != 1 {
+		t.Errorf("have %d written lines, want 1: %s", have, buff.String())
+	}
+}

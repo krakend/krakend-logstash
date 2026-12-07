@@ -68,27 +68,23 @@ func NewLogger(cfg config.ExtraConfig, ws ...io.Writer) (logging.Logger, error) 
 		return nil, err
 	}
 
-	gCfg, _ := gologging.ConfigGetter(cfgCopy).(gologging.Config)
-	// gologging.NewLogger has already rejected a missing config or an invalid level
-	level, _ := oplogging.LogLevel(gCfg.Level)
-
-	return &Logger{logger: loggr, serviceName: serviceName, level: level, checkLevel: true}, nil
+	// gologging logs through the go-logging module "KRAKEND", so asking it
+	// keeps this check in sync with the level the wrapped logger applies
+	return &Logger{logger: loggr, serviceName: serviceName, leveled: oplogging.MustGetLogger("KRAKEND")}, nil
 }
 
 // Logger is a wrapper over a github.com/luraproject/lura/logging logger
 type Logger struct {
 	logger      logging.Logger
 	serviceName string
-	// level is the most verbose level written, checked before formatting a line
-	// when checkLevel is set. A Logger built without NewLogger formats every line
-	// and leaves the level check to the wrapped logger.
-	level      oplogging.Level
-	checkLevel bool
+	// leveled is checked before formatting a line. A Logger built without
+	// NewLogger formats every line and leaves the level check to the wrapped logger.
+	leveled *oplogging.Logger
 }
 
 // enabled tells whether a line of the given level is written
 func (l *Logger) enabled(level oplogging.Level) bool {
-	return !l.checkLevel || level <= l.level
+	return l.leveled == nil || l.leveled.IsEnabledFor(level)
 }
 
 var now = time.Now
