@@ -228,3 +228,40 @@ func TestLogger_format_unexpectedMessageType(t *testing.T) {
 }
 
 type sample struct{ A int }
+
+func TestLogger_levelCheckedBeforeFormatting(t *testing.T) {
+	defer func() { now = time.Now }()
+	levels := []string{LEVEL_DEBUG, LEVEL_INFO, LEVEL_WARNING, LEVEL_ERROR, LEVEL_CRITICAL}
+	for i, level := range levels {
+		buff := new(bytes.Buffer)
+		cfg := config.ExtraConfig{
+			gologging.Namespace: map[string]interface{}{"level": level},
+			Namespace:           nil,
+		}
+		logger, err := NewLogger(cfg, buff)
+		if err != nil {
+			t.Errorf("level %s: unexpected error: %s", level, err.Error())
+			continue
+		}
+
+		// now is only called when a line is formatted
+		formatted := 0
+		now = func() time.Time {
+			formatted++
+			return time.Now()
+		}
+		logger.Debug("mayday")
+		logger.Info("mayday")
+		logger.Warning("mayday")
+		logger.Error("mayday")
+		logger.Critical("mayday")
+
+		want := len(levels) - i
+		if formatted != want {
+			t.Errorf("level %s: have %d formatted lines, want %d", level, formatted, want)
+		}
+		if have := strings.Count(buff.String(), "\n"); have != want {
+			t.Errorf("level %s: have %d written lines, want %d", level, have, want)
+		}
+	}
+}

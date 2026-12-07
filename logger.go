@@ -13,6 +13,7 @@ import (
 	"github.com/luraproject/lura/v3/config"
 	"github.com/luraproject/lura/v3/logging"
 	"github.com/luraproject/lura/v3/proxy"
+	oplogging "github.com/op/go-logging"
 )
 
 const Namespace = "telemetry/logstash"
@@ -67,13 +68,27 @@ func NewLogger(cfg config.ExtraConfig, ws ...io.Writer) (logging.Logger, error) 
 		return nil, err
 	}
 
-	return &Logger{loggr, serviceName}, nil
+	gCfg, _ := gologging.ConfigGetter(cfgCopy).(gologging.Config)
+	// gologging.NewLogger has already rejected a missing config or an invalid level
+	level, _ := oplogging.LogLevel(gCfg.Level)
+
+	return &Logger{logger: loggr, serviceName: serviceName, level: level, checkLevel: true}, nil
 }
 
 // Logger is a wrapper over a github.com/luraproject/lura/logging logger
 type Logger struct {
 	logger      logging.Logger
 	serviceName string
+	// level is the most verbose level written, checked before formatting a line
+	// when checkLevel is set. A Logger built without NewLogger formats every line
+	// and leaves the level check to the wrapped logger.
+	level      oplogging.Level
+	checkLevel bool
+}
+
+// enabled tells whether a line of the given level is written
+func (l *Logger) enabled(level oplogging.Level) bool {
+	return !l.checkLevel || level <= l.level
 }
 
 var now = time.Now
@@ -125,6 +140,9 @@ func (l *Logger) format(logLevel LogLevel, v ...interface{}) ([]byte, error) {
 
 // Debug implements the logger interface
 func (l *Logger) Debug(v ...interface{}) {
+	if !l.enabled(oplogging.DEBUG) {
+		return
+	}
 	data, err := l.format(LEVEL_DEBUG, v...)
 	if err != nil {
 		return
@@ -134,6 +152,9 @@ func (l *Logger) Debug(v ...interface{}) {
 
 // Info implements the logger interface
 func (l *Logger) Info(v ...interface{}) {
+	if !l.enabled(oplogging.INFO) {
+		return
+	}
 	data, err := l.format(LEVEL_INFO, v...)
 	if err != nil {
 		return
@@ -143,6 +164,9 @@ func (l *Logger) Info(v ...interface{}) {
 
 // Warning implements the logger interface
 func (l *Logger) Warning(v ...interface{}) {
+	if !l.enabled(oplogging.WARNING) {
+		return
+	}
 	data, err := l.format(LEVEL_WARNING, v...)
 	if err != nil {
 		return
@@ -152,6 +176,9 @@ func (l *Logger) Warning(v ...interface{}) {
 
 // Error implements the logger interface
 func (l *Logger) Error(v ...interface{}) {
+	if !l.enabled(oplogging.ERROR) {
+		return
+	}
 	data, err := l.format(LEVEL_ERROR, v...)
 	if err != nil {
 		return
@@ -161,6 +188,9 @@ func (l *Logger) Error(v ...interface{}) {
 
 // Critical implements the logger interface
 func (l *Logger) Critical(v ...interface{}) {
+	if !l.enabled(oplogging.CRITICAL) {
+		return
+	}
 	data, err := l.format(LEVEL_CRITICAL, v...)
 	if err != nil {
 		return
